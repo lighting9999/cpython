@@ -1788,7 +1788,8 @@ error:
     do { \
         Py_ssize_t i; \
         asdl_ ## TYPE ## _seq *seq = (SEQ); /* avoid variable capture */ \
-        for (i = 0; i < asdl_seq_LEN(seq); i++) { \
+        Py_ssize_t n = asdl_seq_LEN(seq); \
+        for (i = 0; i < n; i++) { \
             TYPE ## _ty elt = (TYPE ## _ty)asdl_seq_GET(seq, i); \
             if (!symtable_visit_ ## TYPE((ST), elt)) \
                 return 0;                 \
@@ -1799,7 +1800,8 @@ error:
     do { \
         Py_ssize_t i; \
         asdl_ ## TYPE ## _seq *seq = (SEQ); /* avoid variable capture */ \
-        for (i = (START); i < asdl_seq_LEN(seq); i++) { \
+        Py_ssize_t n = asdl_seq_LEN(seq); \
+        for (i = (START); i < n; i++) { \
             TYPE ## _ty elt = (TYPE ## _ty)asdl_seq_GET(seq, i); \
             if (!symtable_visit_ ## TYPE((ST), elt)) \
                 return 0;                 \
@@ -1808,9 +1810,10 @@ error:
 
 #define VISIT_SEQ_WITH_NULL(ST, TYPE, SEQ) \
     do { \
-        int i = 0; \
+        Py_ssize_t i; \
         asdl_ ## TYPE ## _seq *seq = (SEQ); /* avoid variable capture */ \
-        for (i = 0; i < asdl_seq_LEN(seq); i++) { \
+        Py_ssize_t n = asdl_seq_LEN(seq); \
+        for (i = 0; i < n; i++) { \
             TYPE ## _ty elt = (TYPE ## _ty)asdl_seq_GET(seq, i); \
             if (!elt) continue; /* can be NULL */ \
             if (!symtable_visit_ ## TYPE((ST), elt)) \
