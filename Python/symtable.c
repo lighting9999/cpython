@@ -2254,9 +2254,9 @@ symtable_visit_stmt(struct symtable *st, stmt_ty s)
         }
         break;
     case Global_kind: {
-        Py_ssize_t i;
         asdl_identifier_seq *seq = s->v.Global.names;
-        for (i = 0; i < asdl_seq_LEN(seq); i++) {
+        const Py_ssize_t n_names = asdl_seq_LEN(seq);
+        for (Py_ssize_t i = 0; i < n_names; i++) {
             identifier name = (identifier)asdl_seq_GET(seq, i);
             long cur = symtable_lookup(st, name);
             if (cur < 0)
