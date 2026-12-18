@@ -72,6 +72,8 @@ typedef struct _PyCfgBasicblock {
     uint64_t b_unsafe_locals_mask;
     /* Number of predecessors that a block has. */
     int b_predecessors;
+    /* Temporary index used by linear-time CFG passes. */
+    int b_index;
     /* depth of stack upon entry of block, computed by stackdepth() */
     int b_startdepth;
 } basicblock;
@@ -1255,22 +1257,70 @@ remove_redundant_jumps(cfg_builder *g) {
      * can be deleted.
      *
      * Return the number of changes applied, or -1 on error.
+     *
+     * Build the next-nonempty mapping once. Repeatedly calling
+     * next_nonempty_block() for jump targets can otherwise rescan long runs
+     * of empty blocks for every jump in a large CFG.
      */
 
-    int changes = 0;
+    basicblock *small_blocks[16];
+    basicblock *small_next_nonempty[16];
+    basicblock **blocks = small_blocks;
+    basicblock **next_nonempty = small_next_nonempty;
+    size_t nblocks = 0;
     for (basicblock *b = g->g_entryblock; b != NULL; b = b->b_next) {
+        if (nblocks == INT_MAX) {
+            PyErr_NoMemory();
+            return ERROR;
+        }
+        nblocks++;
+    }
+    if (nblocks > Py_ARRAY_LENGTH(small_blocks)) {
+        if (nblocks > SIZE_MAX / sizeof(*blocks)) {
+            PyErr_NoMemory();
+            return ERROR;
+        }
+        blocks = PyMem_Malloc(nblocks * sizeof(*blocks));
+        next_nonempty = PyMem_Malloc(nblocks * sizeof(*next_nonempty));
+        if (blocks == NULL || next_nonempty == NULL) {
+            PyMem_Free(blocks == small_blocks ? NULL : blocks);
+            PyMem_Free(next_nonempty == small_next_nonempty ? NULL : next_nonempty);
+            PyErr_NoMemory();
+            return ERROR;
+        }
+    }
+
+    size_t index = 0;
+    for (basicblock *b = g->g_entryblock; b != NULL; b = b->b_next) {
+        b->b_index = (int)index;
+        blocks[index++] = b;
+    }
+
+    basicblock *next = NULL;
+    for (size_t i = nblocks; i-- > 0;) {
+        if (blocks[i]->b_iused != 0) {
+            next = blocks[i];
+        }
+        next_nonempty[i] = next;
+    }
+
+    int changes = 0;
+    for (size_t i = 0; i < nblocks; i++) {
+        basicblock *b = blocks[i];
         cfg_instr *last = basicblock_last_instr(b);
         if (last == NULL) {
             continue;
         }
         assert(!IS_ASSEMBLER_OPCODE(last->i_opcode));
         if (IS_UNCONDITIONAL_JUMP_OPCODE(last->i_opcode)) {
-            basicblock* jump_target = next_nonempty_block(last->i_target);
-            if (jump_target == NULL) {
+            if (last->i_target == NULL) {
                 PyErr_SetString(PyExc_SystemError, "jump with NULL target");
-                return ERROR;
+                changes = ERROR;
+                goto done;
             }
-            basicblock *next = next_nonempty_block(b->b_next);
+            basicblock *jump_target = next_nonempty[last->i_target->b_index];
+            basicblock *next = b->b_next == NULL ? NULL :
+                               next_nonempty[b->b_next->b_index];
             if (jump_target == next) {
                 changes++;
                 INSTR_SET_OP0(last, NOP);
@@ -1278,6 +1328,11 @@ remove_redundant_jumps(cfg_builder *g) {
         }
     }
 
+done:
+    if (blocks != small_blocks) {
+        PyMem_Free(blocks);
+        PyMem_Free(next_nonempty);
+    }
     return changes;
 }
 
