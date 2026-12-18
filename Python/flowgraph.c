@@ -3232,6 +3232,14 @@ optimize_load_fast(cfg_builder *g)
             goto done;
         }
         refs.local_entries_capacity = max_block_instrs * 2;
+        if ((size_t)refs.nlocals > SIZE_MAX / sizeof(*refs.local_heads) ||
+            (size_t)refs.local_entries_capacity >
+                SIZE_MAX / sizeof(*refs.local_entries))
+        {
+            PyErr_NoMemory();
+            status = ERROR;
+            goto done;
+        }
         size_t heads_size = (size_t)refs.nlocals * sizeof(*refs.local_heads);
         size_t entries_size = (size_t)refs.local_entries_capacity *
                               sizeof(*refs.local_entries);
