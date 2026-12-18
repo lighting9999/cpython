@@ -305,7 +305,6 @@ _Py_uop_sym_is_not_container(JitOptRef ref)
             if (!sym->recorded_value.known_type) {
                 return false;
             }
-            // Fall through to the known-type comparison.
             return Py_IS_TYPE(sym->recorded_value.value, &PyLong_Type) ||
                    Py_IS_TYPE(sym->recorded_value.value, &PyFloat_Type) ||
                    Py_IS_TYPE(sym->recorded_value.value, &PyUnicode_Type) ||
@@ -317,11 +316,12 @@ _Py_uop_sym_is_not_container(JitOptRef ref)
         case JIT_SYM_COMPACT_INT:
             return true;
         case JIT_SYM_TYPE_VERSION_TAG:
-            return sym->version.version == PyLong_Type.tp_version_tag ||
-                   sym->version.version == PyFloat_Type.tp_version_tag ||
-                   sym->version.version == PyUnicode_Type.tp_version_tag ||
-                   sym->version.version == _PyNone_Type.tp_version_tag ||
-                   sym->version.version == PyBool_Type.tp_version_tag;
+            return sym->version.version != 0 &&
+                   (sym->version.version == PyLong_Type.tp_version_tag ||
+                    sym->version.version == PyFloat_Type.tp_version_tag ||
+                    sym->version.version == PyUnicode_Type.tp_version_tag ||
+                    sym->version.version == _PyNone_Type.tp_version_tag ||
+                    sym->version.version == PyBool_Type.tp_version_tag);
         default:
             return false;
     }
