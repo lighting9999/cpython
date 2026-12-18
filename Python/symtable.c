@@ -2235,8 +2235,9 @@ symtable_visit_stmt(struct symtable *st, stmt_ty s)
             }
 
             // Check for import *
-            for (Py_ssize_t i = 0; i < asdl_seq_LEN(s->v.ImportFrom.names);
-                 i++) {
+            asdl_alias_seq *names = s->v.ImportFrom.names;
+            const Py_ssize_t nnames = asdl_seq_LEN(names);
+            for (Py_ssize_t i = 0; i < nnames; i++) {
                 alias_ty alias = (alias_ty)asdl_seq_GET(
                     s->v.ImportFrom.names, i);
                 if (alias->name &&
