@@ -1866,7 +1866,8 @@ symtable_record_directive(struct symtable *st, identifier name, _Py_SourceLocati
 static int
 has_kwonlydefaults(asdl_arg_seq *kwonlyargs, asdl_expr_seq *kw_defaults)
 {
-    for (int i = 0; i < asdl_seq_LEN(kwonlyargs); i++) {
+    const Py_ssize_t nargs = asdl_seq_LEN(kwonlyargs);
+    for (Py_ssize_t i = 0; i < nargs; i++) {
         expr_ty default_ = asdl_seq_GET(kw_defaults, i);
         if (default_) {
             return 1;
