@@ -1797,9 +1797,9 @@ error:
 
 #define VISIT_SEQ_TAIL(ST, TYPE, SEQ, START) \
     do { \
-        Py_ssize_t i; \
         asdl_ ## TYPE ## _seq *seq = (SEQ); /* avoid variable capture */ \
-        for (i = (START); i < asdl_seq_LEN(seq); i++) { \
+        const Py_ssize_t len = asdl_seq_LEN(seq); \
+        for (Py_ssize_t i = (START); i < len; i++) { \
             TYPE ## _ty elt = (TYPE ## _ty)asdl_seq_GET(seq, i); \
             if (!symtable_visit_ ## TYPE((ST), elt)) \
                 return 0;                 \
