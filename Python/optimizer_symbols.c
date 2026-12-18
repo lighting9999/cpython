@@ -316,6 +316,12 @@ _Py_uop_sym_is_not_container(JitOptRef ref)
             return true;
         case JIT_SYM_COMPACT_INT:
             return true;
+        case JIT_SYM_TYPE_VERSION_TAG:
+            return sym->version.version == PyLong_Type.tp_version_tag ||
+                   sym->version.version == PyFloat_Type.tp_version_tag ||
+                   sym->version.version == PyUnicode_Type.tp_version_tag ||
+                   sym->version.version == _PyNone_Type.tp_version_tag ||
+                   sym->version.version == PyBool_Type.tp_version_tag;
         default:
             return false;
     }
