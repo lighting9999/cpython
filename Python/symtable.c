@@ -1280,7 +1280,8 @@ analyze_block(PySTEntryObject *ste, PyObject *bound, PyObject *free,
        nested blocks.  The free variables in the children will
        be added to newfree.
     */
-    for (i = 0; i < PyList_GET_SIZE(ste->ste_children); ++i) {
+    const Py_ssize_t nchildren = PyList_GET_SIZE(ste->ste_children);
+    for (i = 0; i < nchildren; ++i) {
         PyObject *child_free = NULL;
         PyObject *c = PyList_GET_ITEM(ste->ste_children, i);
         PySTEntryObject* entry;
