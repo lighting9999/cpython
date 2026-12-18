@@ -888,8 +888,10 @@ calculate_stackdepth(cfg_builder *g)
         int depth = b->b_startdepth;
         assert(depth >= 0);
         basicblock *next = b->b_next;
-        for (int i = 0; i < b->b_iused; i++) {
-            cfg_instr *instr = &b->b_instr[i];
+        int n_instr = b->b_iused;
+        cfg_instr *instrs = b->b_instr;
+        for (int i = 0; i < n_instr; i++) {
+            cfg_instr *instr = &instrs[i];
             stack_effects effects;
             if (get_stack_effects(instr->i_opcode, instr->i_oparg, 0, &effects) < 0) {
                 PyErr_Format(PyExc_SystemError,
