@@ -3167,12 +3167,10 @@ optimize_load_fast(cfg_builder *g)
     ref_stack refs = {0};
     refs.refs = refs.inline_refs;
     refs.capacity = REF_STACK_INLINE_CAPACITY;
-    int max_instrs = 0;
     int max_block_instrs = 0;
     int max_local = -1;
     basicblock *entryblock = g->g_entryblock;
     for (basicblock *b = entryblock; b != NULL; b = b->b_next) {
-        max_instrs = Py_MAX(max_instrs, b->b_iused);
         max_block_instrs = Py_MAX(max_block_instrs, b->b_iused);
         for (int i = 0; i < b->b_iused; i++) {
             cfg_instr *instr = &b->b_instr[i];
@@ -3202,8 +3200,8 @@ optimize_load_fast(cfg_builder *g)
 
     uint8_t small_instr_flags[64];
     uint8_t *instr_flags = small_instr_flags;
-    if ((size_t)max_instrs > Py_ARRAY_LENGTH(small_instr_flags)) {
-        instr_flags = PyMem_Malloc((size_t)max_instrs * sizeof(*instr_flags));
+    if ((size_t)max_block_instrs > Py_ARRAY_LENGTH(small_instr_flags)) {
+        instr_flags = PyMem_Malloc((size_t)max_block_instrs * sizeof(*instr_flags));
         if (instr_flags == NULL) {
             PyErr_NoMemory();
             return ERROR;
