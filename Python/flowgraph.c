@@ -2821,9 +2821,11 @@ insert_superinstructions(cfg_builder *g)
 {
     for (basicblock *b = g->g_entryblock; b != NULL; b = b->b_next) {
 
-        for (int i = 0; i < b->b_iused; i++) {
-            cfg_instr *inst = &b->b_instr[i];
-            int nextop = i+1 < b->b_iused ? b->b_instr[i+1].i_opcode : 0;
+        int n_instr = b->b_iused;
+        cfg_instr *instrs = b->b_instr;
+        for (int i = 0; i < n_instr; i++) {
+            cfg_instr *inst = &instrs[i];
+            int nextop = i + 1 < n_instr ? instrs[i + 1].i_opcode : 0;
             switch(inst->i_opcode) {
                 case LOAD_FAST:
                     if (nextop == LOAD_FAST) {
