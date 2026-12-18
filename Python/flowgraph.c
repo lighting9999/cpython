@@ -3432,8 +3432,10 @@ fast_scan_many_locals(basicblock *entryblock, int nlocals)
     // DELETE_FAST/LOAD_FAST_AND_CLEAR/STORE_FAST_MAYBE_NULL).
     for (basicblock *b = entryblock; b != NULL; b = b->b_next) {
         blocknum++;
-        for (int i = 0; i < b->b_iused; i++) {
-            cfg_instr *instr = &b->b_instr[i];
+        int n_instr = b->b_iused;
+        cfg_instr *instrs = b->b_instr;
+        for (int i = 0; i < n_instr; i++) {
+            cfg_instr *instr = &instrs[i];
             assert(instr->i_opcode != EXTENDED_ARG);
             int arg = instr->i_oparg;
             if (arg < 64) {
