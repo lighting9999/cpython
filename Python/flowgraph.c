@@ -2934,6 +2934,7 @@ typedef struct {
 
     // Intrusive per-local lists let kill_local() visit only live references
     // supported by the local being overwritten.
+    void *local_index_storage;
     local_ref_entry *local_entries;
     int local_entries_used;
     int local_entries_capacity;
@@ -3061,11 +3062,11 @@ ref_stack_fini(ref_stack *stack)
     if (stack->refs != NULL && stack->refs != stack->inline_refs) {
         PyMem_Free(stack->refs);
     }
-    PyMem_Free(stack->local_entries);
-    PyMem_Free(stack->local_heads);
+    PyMem_Free(stack->local_index_storage);
     stack->refs = NULL;
     stack->capacity = 0;
     stack->size = 0;
+    stack->local_index_storage = NULL;
     stack->local_entries = NULL;
     stack->local_heads = NULL;
 }
@@ -3225,33 +3226,29 @@ optimize_load_fast(cfg_builder *g)
     }
     if (max_local >= 0) {
         refs.nlocals = (Py_ssize_t)max_local + 1;
-        refs.local_heads = PyMem_Calloc(
-            (size_t)refs.nlocals, sizeof(*refs.local_heads));
-        if (refs.local_heads == NULL) {
+        if (max_block_instrs > INT_MAX / 2) {
             PyErr_NoMemory();
             status = ERROR;
             goto done;
         }
-        if (max_block_instrs > (INT_MAX - 1) / 2) {
+        refs.local_entries_capacity = max_block_instrs * 2;
+        size_t heads_size = (size_t)refs.nlocals * sizeof(*refs.local_heads);
+        size_t entries_size = (size_t)refs.local_entries_capacity *
+                              sizeof(*refs.local_entries);
+        if (heads_size > SIZE_MAX - entries_size) {
             PyErr_NoMemory();
             status = ERROR;
             goto done;
         }
-        refs.local_entries_capacity = max_block_instrs * 2 + 1;
-        if ((size_t)refs.local_entries_capacity >
-            SIZE_MAX / sizeof(*refs.local_entries))
-        {
+        refs.local_index_storage = PyMem_Calloc(1, heads_size + entries_size);
+        if (refs.local_index_storage == NULL) {
             PyErr_NoMemory();
             status = ERROR;
             goto done;
         }
-        refs.local_entries = PyMem_Malloc(
-            (size_t)refs.local_entries_capacity * sizeof(*refs.local_entries));
-        if (refs.local_entries == NULL) {
-            PyErr_NoMemory();
-            status = ERROR;
-            goto done;
-        }
+        refs.local_heads = refs.local_index_storage;
+        refs.local_entries = (local_ref_entry *)
+            ((char *)refs.local_index_storage + heads_size);
     }
 
     basicblock **sp = blocks;
