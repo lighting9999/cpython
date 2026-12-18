@@ -1251,22 +1251,10 @@ remove_redundant_nops_and_pairs(basicblock *entryblock)
 
 static int
 remove_redundant_jumps(cfg_builder *g) {
-    /* If a non-empty block ends with a jump instruction, check if the next
-     * non-empty block reached through normal flow control is the target
-     * of that jump. If it is, then the jump instruction is redundant and
-     * can be deleted.
-     *
-     * Return the number of changes applied, or -1 on error.
-     *
-     * Build the next-nonempty mapping once. Repeatedly calling
-     * next_nonempty_block() for jump targets can otherwise rescan long runs
-     * of empty blocks for every jump in a large CFG.
-     */
-
+    /* Resolve empty-block runs once. The block array is converted in place
+       into a next-nonempty lookup table, avoiding a second pointer array. */
     basicblock *small_blocks[16];
-    basicblock *small_next_nonempty[16];
-    basicblock **blocks = small_blocks;
-    basicblock **next_nonempty = small_next_nonempty;
+    basicblock **next_nonempty = small_blocks;
     size_t nblocks = 0;
     for (basicblock *b = g->g_entryblock; b != NULL; b = b->b_next) {
         if (nblocks == INT_MAX) {
@@ -1276,15 +1264,12 @@ remove_redundant_jumps(cfg_builder *g) {
         nblocks++;
     }
     if (nblocks > Py_ARRAY_LENGTH(small_blocks)) {
-        if (nblocks > SIZE_MAX / sizeof(*blocks)) {
+        if (nblocks > SIZE_MAX / sizeof(*next_nonempty)) {
             PyErr_NoMemory();
             return ERROR;
         }
-        blocks = PyMem_Malloc(nblocks * sizeof(*blocks));
         next_nonempty = PyMem_Malloc(nblocks * sizeof(*next_nonempty));
-        if (blocks == NULL || next_nonempty == NULL) {
-            PyMem_Free(blocks == small_blocks ? NULL : blocks);
-            PyMem_Free(next_nonempty == small_next_nonempty ? NULL : next_nonempty);
+        if (next_nonempty == NULL) {
             PyErr_NoMemory();
             return ERROR;
         }
@@ -1293,35 +1278,37 @@ remove_redundant_jumps(cfg_builder *g) {
     size_t index = 0;
     for (basicblock *b = g->g_entryblock; b != NULL; b = b->b_next) {
         b->b_index = (int)index;
-        blocks[index++] = b;
+        next_nonempty[index++] = b;
     }
 
     basicblock *next = NULL;
     for (size_t i = nblocks; i-- > 0;) {
-        if (blocks[i]->b_iused != 0) {
-            next = blocks[i];
+        basicblock *b = next_nonempty[i];
+        if (b->b_iused != 0) {
+            next = b;
         }
         next_nonempty[i] = next;
     }
 
     int changes = 0;
-    for (size_t i = 0; i < nblocks; i++) {
-        basicblock *b = blocks[i];
+    for (basicblock *b = g->g_entryblock; b != NULL; b = b->b_next) {
         cfg_instr *last = basicblock_last_instr(b);
         if (last == NULL) {
             continue;
         }
         assert(!IS_ASSEMBLER_OPCODE(last->i_opcode));
         if (IS_UNCONDITIONAL_JUMP_OPCODE(last->i_opcode)) {
-            if (last->i_target == NULL) {
+            basicblock *target = last->i_target;
+            if (target == NULL) {
                 PyErr_SetString(PyExc_SystemError, "jump with NULL target");
                 changes = ERROR;
                 goto done;
             }
-            basicblock *jump_target = next_nonempty[last->i_target->b_index];
-            basicblock *next = b->b_next == NULL ? NULL :
-                               next_nonempty[b->b_next->b_index];
-            if (jump_target == next) {
+            assert((size_t)target->b_index < nblocks);
+            basicblock *jump_target = next_nonempty[target->b_index];
+            basicblock *fallthrough = b->b_next == NULL ? NULL :
+                                      next_nonempty[b->b_next->b_index];
+            if (jump_target == fallthrough) {
                 changes++;
                 INSTR_SET_OP0(last, NOP);
             }
@@ -1329,8 +1316,7 @@ remove_redundant_jumps(cfg_builder *g) {
     }
 
 done:
-    if (blocks != small_blocks) {
-        PyMem_Free(blocks);
+    if (next_nonempty != small_blocks) {
         PyMem_Free(next_nonempty);
     }
     return changes;
