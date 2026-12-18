@@ -681,13 +681,19 @@ static int
 translate_jump_labels_to_targets(basicblock *entryblock)
 {
     int max_label = get_max_label(entryblock);
-    size_t mapsize = sizeof(basicblock *) * (max_label + 1);
-    basicblock **label2block = (basicblock **)PyMem_Malloc(mapsize);
-    if (!label2block) {
+    // Labels index a dense lookup table. Use zero-initialized allocation
+    // directly and validate the byte count before multiplying, avoiding an
+    // overflowing int addition in (max_label + 1).
+    size_t label_count = (size_t)max_label + 1;
+    if (label_count > SIZE_MAX / sizeof(basicblock *)) {
         PyErr_NoMemory();
         return ERROR;
     }
-    memset(label2block, 0, mapsize);
+    basicblock **label2block = PyMem_Calloc(label_count, sizeof(*label2block));
+    if (label2block == NULL) {
+        PyErr_NoMemory();
+        return ERROR;
+    }
     for (basicblock *b = entryblock; b != NULL; b = b->b_next) {
         if (b->b_label.id >= 0) {
             label2block[b->b_label.id] = b;
