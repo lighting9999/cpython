@@ -95,16 +95,17 @@ int
 _PyPegen_insert_memo(Parser *p, int mark, int type, void *node)
 {
     // Insert in front
-    Memo *m = _PyArena_Malloc(p->arena, sizeof(Memo));
+    Token *token = p->tokens[mark];
+    Memo *m = _PyArena_Malloc(p->arena, sizeof(*m));
     if (m == NULL) {
         return -1;
     }
     m->type = type;
     m->node = node;
     m->mark = p->mark;
-    m->next = p->tokens[mark]->memo;
-    p->tokens[mark]->memo = m;
-    p->tokens[mark]->memo_mask |= 1ULL << (type & 63);
+    m->next = token->memo;
+    token->memo = m;
+    token->memo_mask |= 1ULL << (type & 63);
     return 0;
 }
 
