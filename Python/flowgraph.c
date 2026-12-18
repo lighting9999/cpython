@@ -3990,7 +3990,8 @@ _PyCfg_OptimizeCodeUnit(cfg_builder *g, PyObject *consts, PyObject *const_cache,
         return ERROR;
     }
 
-    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(consts); i++) {
+    const Py_ssize_t nconsts = PyList_GET_SIZE(consts);
+    for (Py_ssize_t i = 0; i < nconsts; i++) {
         PyObject *item = PyList_GET_ITEM(consts, i);
         if (_Py_hashtable_get_entry(consts_index, (void *)item) != NULL) {
             continue;
