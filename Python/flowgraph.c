@@ -2869,17 +2869,17 @@ typedef struct {
     int local;
 
     // Index in ref_stack.local_entries, or -1 for non-local references.
-    Py_ssize_t node;
+    int node;
 } ref;
 
 typedef struct {
     int instr;
-    Py_ssize_t prev;
-    Py_ssize_t next;
+    int prev;
+    int next;
 } local_ref_entry;
 
 typedef struct {
-    Py_ssize_t head;
+    int head;
     unsigned int generation;
 } local_ref_head;
 
@@ -2894,8 +2894,8 @@ typedef struct {
     // Intrusive per-local lists let kill_local() visit only live references
     // supported by the local being overwritten.
     local_ref_entry *local_entries;
-    Py_ssize_t local_entries_used;
-    Py_ssize_t local_entries_capacity;
+    int local_entries_used;
+    int local_entries_capacity;
     local_ref_head *local_heads;
     Py_ssize_t nlocals;
     unsigned int generation;
@@ -2945,7 +2945,7 @@ ref_stack_push(ref_stack *stack, ref r)
             head->generation = stack->generation;
             head->head = -1;
         }
-        Py_ssize_t node = stack->local_entries_used++;
+        int node = stack->local_entries_used++;
         local_ref_entry *entry = &stack->local_entries[node];
         entry->instr = r.instr;
         entry->prev = -1;
@@ -3048,7 +3048,7 @@ kill_local(uint8_t *instr_flags, ref_stack *refs, int local)
     if (head->generation != refs->generation) {
         return;
     }
-    for (Py_ssize_t node = head->head; node >= 0;
+    for (int node = head->head; node >= 0;
          node = refs->local_entries[node].next)
     {
         int instr = refs->local_entries[node].instr;
@@ -3192,12 +3192,12 @@ optimize_load_fast(cfg_builder *g)
             goto done;
         }
     }
-    if (max_block_instrs > (PY_SSIZE_T_MAX - 1) / 2) {
+    if (max_block_instrs > (INT_MAX - 1) / 2) {
         PyErr_NoMemory();
         status = ERROR;
         goto done;
     }
-    refs.local_entries_capacity = (Py_ssize_t)max_block_instrs * 2 + 1;
+    refs.local_entries_capacity = max_block_instrs * 2 + 1;
     refs.local_entries = PyMem_Malloc(
         (size_t)refs.local_entries_capacity * sizeof(*refs.local_entries));
     if (refs.local_entries == NULL) {
