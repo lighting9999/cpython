@@ -1264,24 +1264,27 @@ remove_redundant_jumps(cfg_builder *g) {
      */
 
     int changes = 0;
-    for (basicblock *b = g->g_entryblock; b != NULL; b = b->b_next) {
+    // Empty blocks cannot contain a jump to remove. Walk only non-empty
+    // blocks, carrying the next non-empty block forward so runs of empty
+    // blocks are skipped once rather than rescanned for every predecessor.
+    basicblock *b = next_nonempty_block(g->g_entryblock);
+    while (b != NULL) {
+        basicblock *next = next_nonempty_block(b->b_next);
         cfg_instr *last = basicblock_last_instr(b);
-        if (last == NULL) {
-            continue;
-        }
+        assert(last != NULL);
         assert(!IS_ASSEMBLER_OPCODE(last->i_opcode));
         if (IS_UNCONDITIONAL_JUMP_OPCODE(last->i_opcode)) {
-            basicblock* jump_target = next_nonempty_block(last->i_target);
+            basicblock *jump_target = next_nonempty_block(last->i_target);
             if (jump_target == NULL) {
                 PyErr_SetString(PyExc_SystemError, "jump with NULL target");
                 return ERROR;
             }
-            basicblock *next = next_nonempty_block(b->b_next);
             if (jump_target == next) {
                 changes++;
                 INSTR_SET_OP0(last, NOP);
             }
         }
+        b = next;
     }
 
     return changes;
