@@ -2958,9 +2958,8 @@ symtable_visit_annotation(struct symtable *st, expr_ty annotation, void *key)
 static int
 symtable_visit_argannotations(struct symtable *st, asdl_arg_seq *args)
 {
-    Py_ssize_t i;
-
-    for (i = 0; i < asdl_seq_LEN(args); i++) {
+    const Py_ssize_t nargs = asdl_seq_LEN(args);
+    for (Py_ssize_t i = 0; i < nargs; i++) {
         arg_ty arg = (arg_ty)asdl_seq_GET(args, i);
         if (arg->annotation) {
             st->st_cur->ste_annotations_used = 1;
