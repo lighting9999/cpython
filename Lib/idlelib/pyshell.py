@@ -25,7 +25,6 @@ from code import InteractiveInterpreter
 import itertools
 import linecache
 import os
-import os.path
 import re
 import socket
 import subprocess
