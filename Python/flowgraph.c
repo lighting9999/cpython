@@ -2867,7 +2867,21 @@ typedef struct {
 
     // The local to which the reference refers or NOT_LOCAL.
     int local;
+
+    // Index in ref_stack.local_entries, or -1 for non-local references.
+    Py_ssize_t node;
 } ref;
+
+typedef struct {
+    int instr;
+    Py_ssize_t prev;
+    Py_ssize_t next;
+} local_ref_entry;
+
+typedef struct {
+    Py_ssize_t head;
+    unsigned int generation;
+} local_ref_head;
 
 #define REF_STACK_INLINE_CAPACITY 32
 
@@ -2876,6 +2890,15 @@ typedef struct {
     Py_ssize_t size;
     Py_ssize_t capacity;
     ref inline_refs[REF_STACK_INLINE_CAPACITY];
+
+    // Intrusive per-local lists let kill_local() visit only live references
+    // supported by the local being overwritten.
+    local_ref_entry *local_entries;
+    Py_ssize_t local_entries_used;
+    Py_ssize_t local_entries_capacity;
+    local_ref_head *local_heads;
+    Py_ssize_t nlocals;
+    unsigned int generation;
 } ref_stack;
 
 static int
@@ -2910,6 +2933,29 @@ ref_stack_push(ref_stack *stack, ref r)
     if (stack->size == stack->capacity && ref_stack_grow(stack) < 0) {
         return -1;
     }
+    r.node = -1;
+    if (r.local != NOT_LOCAL) {
+        assert(r.local >= 0 && r.local < stack->nlocals);
+        if (stack->local_entries_used == stack->local_entries_capacity) {
+            PyErr_NoMemory();
+            return -1;
+        }
+        local_ref_head *head = &stack->local_heads[r.local];
+        if (head->generation != stack->generation) {
+            head->generation = stack->generation;
+            head->head = -1;
+        }
+        Py_ssize_t node = stack->local_entries_used++;
+        local_ref_entry *entry = &stack->local_entries[node];
+        entry->instr = r.instr;
+        entry->prev = -1;
+        entry->next = head->head;
+        if (entry->next >= 0) {
+            stack->local_entries[entry->next].prev = node;
+        }
+        head->head = node;
+        r.node = node;
+    }
     stack->refs[stack->size++] = r;
     return 0;
 }
@@ -2920,6 +2966,20 @@ ref_stack_pop(ref_stack *stack)
     assert(stack->size > 0);
     stack->size--;
     ref r = stack->refs[stack->size];
+    if (r.node >= 0) {
+        local_ref_entry *entry = &stack->local_entries[r.node];
+        local_ref_head *head = &stack->local_heads[r.local];
+        if (entry->prev >= 0) {
+            stack->local_entries[entry->prev].next = entry->next;
+        }
+        else {
+            assert(head->generation == stack->generation);
+            head->head = entry->next;
+        }
+        if (entry->next >= 0) {
+            stack->local_entries[entry->next].prev = entry->prev;
+        }
+    }
     return r;
 }
 
@@ -2944,6 +3004,14 @@ static inline void
 ref_stack_clear(ref_stack *stack)
 {
     stack->size = 0;
+    stack->local_entries_used = 0;
+    if (++stack->generation == 0) {
+        if (stack->nlocals > 0) {
+            memset(stack->local_heads, 0,
+                   (size_t)stack->nlocals * sizeof(*stack->local_heads));
+        }
+        stack->generation = 1;
+    }
 }
 
 static void
@@ -2952,9 +3020,13 @@ ref_stack_fini(ref_stack *stack)
     if (stack->refs != NULL && stack->refs != stack->inline_refs) {
         PyMem_Free(stack->refs);
     }
+    PyMem_Free(stack->local_entries);
+    PyMem_Free(stack->local_heads);
     stack->refs = NULL;
     stack->capacity = 0;
     stack->size = 0;
+    stack->local_entries = NULL;
+    stack->local_heads = NULL;
 }
 
 typedef enum {
@@ -2969,12 +3041,19 @@ typedef enum {
 static void
 kill_local(uint8_t *instr_flags, ref_stack *refs, int local)
 {
-    for (Py_ssize_t i = 0; i < refs->size; i++) {
-        ref r = refs->refs[i];
-        if (r.local == local) {
-            assert(r.instr >= 0);
-            instr_flags[r.instr] |= SUPPORT_KILLED;
-        }
+    if (local < 0 || local >= refs->nlocals) {
+        return;
+    }
+    local_ref_head *head = &refs->local_heads[local];
+    if (head->generation != refs->generation) {
+        return;
+    }
+    for (Py_ssize_t node = head->head; node >= 0;
+         node = refs->local_entries[node].next)
+    {
+        int instr = refs->local_entries[node].instr;
+        assert(instr >= 0);
+        instr_flags[instr] |= SUPPORT_KILLED;
     }
 }
 
@@ -3047,9 +3126,36 @@ optimize_load_fast(cfg_builder *g)
     refs.refs = refs.inline_refs;
     refs.capacity = REF_STACK_INLINE_CAPACITY;
     int max_instrs = 0;
+    int max_block_instrs = 0;
+    int max_local = -1;
     basicblock *entryblock = g->g_entryblock;
     for (basicblock *b = entryblock; b != NULL; b = b->b_next) {
         max_instrs = Py_MAX(max_instrs, b->b_iused);
+        max_block_instrs = Py_MAX(max_block_instrs, b->b_iused);
+        for (int i = 0; i < b->b_iused; i++) {
+            cfg_instr *instr = &b->b_instr[i];
+            int oparg = instr->i_oparg;
+            switch (instr->i_opcode) {
+                case DELETE_FAST:
+                case LOAD_FAST:
+                case LOAD_FAST_AND_CLEAR:
+                case STORE_FAST:
+                    max_local = Py_MAX(max_local, oparg);
+                    break;
+                case LOAD_FAST_LOAD_FAST:
+                    max_local = Py_MAX(max_local, oparg >> 4);
+                    max_local = Py_MAX(max_local, oparg & 15);
+                    break;
+                case STORE_FAST_LOAD_FAST:
+                    max_local = Py_MAX(max_local, oparg >> 4);
+                    max_local = Py_MAX(max_local, oparg & 15);
+                    break;
+                case STORE_FAST_STORE_FAST:
+                    max_local = Py_MAX(max_local, oparg >> 4);
+                    max_local = Py_MAX(max_local, oparg & 15);
+                    break;
+            }
+        }
     }
 
     uint8_t small_instr_flags[64];
@@ -3076,6 +3182,30 @@ optimize_load_fast(cfg_builder *g)
             goto done;
         }
     }
+    if (max_local >= 0) {
+        refs.nlocals = (Py_ssize_t)max_local + 1;
+        refs.local_heads = PyMem_Calloc(
+            (size_t)refs.nlocals, sizeof(*refs.local_heads));
+        if (refs.local_heads == NULL) {
+            PyErr_NoMemory();
+            status = ERROR;
+            goto done;
+        }
+    }
+    if (max_block_instrs > (PY_SSIZE_T_MAX - 1) / 2) {
+        PyErr_NoMemory();
+        status = ERROR;
+        goto done;
+    }
+    refs.local_entries_capacity = (Py_ssize_t)max_block_instrs * 2 + 1;
+    refs.local_entries = PyMem_Malloc(
+        (size_t)refs.local_entries_capacity * sizeof(*refs.local_entries));
+    if (refs.local_entries == NULL) {
+        PyErr_NoMemory();
+        status = ERROR;
+        goto done;
+    }
+
     basicblock **sp = blocks;
     *sp = entryblock;
     sp++;
