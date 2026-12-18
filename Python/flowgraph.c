@@ -3372,8 +3372,10 @@ scan_block_for_locals(basicblock *b, basicblock ***sp)
 {
     // bit i is set if local i is potentially uninitialized
     uint64_t unsafe_mask = b->b_unsafe_locals_mask;
-    for (int i = 0; i < b->b_iused; i++) {
-        cfg_instr *instr = &b->b_instr[i];
+    int n_instr = b->b_iused;
+    cfg_instr *instrs = b->b_instr;
+    for (int i = 0; i < n_instr; i++) {
+        cfg_instr *instr = &instrs[i];
         assert(instr->i_opcode != EXTENDED_ARG);
         if (instr->i_except != NULL) {
             maybe_push(instr->i_except, unsafe_mask, sp);
