@@ -772,6 +772,20 @@ remove_unneeded_uops(_PyUOpInstruction *buffer, int buffer_size)
                         break;
                     }
                 }
+                if (opcode == _POP_TOP && last_set_ip >= 0) {
+                    // Fold the pending instruction pointer into POP_TOP.
+                    // More POP_TOPs in the same bytecode may reuse it.
+                    _PyUOpInstruction *set_ip = &buffer[last_set_ip];
+                    _PyUOpInstruction *pop_top = &buffer[pc];
+                    pop_top->opcode = _POP_TOP_SET_IP_CHECK_INVALID;
+                    pop_top->format = set_ip->format;
+                    pop_top->oparg = set_ip->oparg;
+                    pop_top->target = set_ip->target;
+                    pop_top->operand0 = set_ip->operand0;
+                    may_have_escaped = false;
+                    break;
+                }
+
                 /* _PUSH_FRAME doesn't escape or error, but it
                  * does need the IP for the return address */
                 bool needs_ip = (opcode == _PUSH_FRAME || opcode == _YIELD_VALUE || opcode == _DYNAMIC_EXIT || opcode == _EXIT_TRACE);

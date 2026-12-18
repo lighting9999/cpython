@@ -6114,6 +6114,28 @@ dummy_func(
             frame->instr_ptr = (_Py_CODEUNIT *)instr_ptr;
         }
 
+        tier2 op(_POP_TOP_SET_IP_CHECK_INVALID, (instr_ptr/4, value --)) {
+            bool needs_dealloc_checks = !PyStackRef_IsNull(value)
+                && PyStackRef_RefcountOnObject(value);
+#ifndef Py_GIL_DISABLED
+            // The GIL keeps the refcount stable until XCLOSE below.
+            if (needs_dealloc_checks) {
+                PyObject *obj = PyStackRef_AsPyObjectBorrow(value);
+                needs_dealloc_checks = Py_REFCNT(obj) == 1;
+            }
+#else
+            // A free-threaded refcount can change concurrently. Be
+            // conservative and keep the deallocation checks.
+#endif
+            if (needs_dealloc_checks) {
+                frame->instr_ptr = (_Py_CODEUNIT *)instr_ptr;
+            }
+            PyStackRef_XCLOSE(value);
+            if (needs_dealloc_checks) {
+                DEOPT_IF(!current_executor->vm_data.valid);
+            }
+        }
+
         tier2 op(_CHECK_STACK_SPACE_OPERAND, (framesize/2 --)) {
             assert(framesize <= INT_MAX);
             DEOPT_IF(!_PyThreadState_HasStackSpace(tstate, framesize));
