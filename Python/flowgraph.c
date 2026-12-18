@@ -3248,13 +3248,14 @@ optimize_load_fast(cfg_builder *g)
             status = ERROR;
             goto done;
         }
-        refs.local_index_storage = PyMem_Calloc(1, heads_size + entries_size);
+        refs.local_index_storage = PyMem_Malloc(heads_size + entries_size);
         if (refs.local_index_storage == NULL) {
             PyErr_NoMemory();
             status = ERROR;
             goto done;
         }
         refs.local_heads = refs.local_index_storage;
+        memset(refs.local_heads, 0, heads_size);
         refs.local_entries = (local_ref_entry *)
             ((char *)refs.local_index_storage + heads_size);
     }
