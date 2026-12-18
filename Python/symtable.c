@@ -1808,9 +1808,9 @@ error:
 
 #define VISIT_SEQ_WITH_NULL(ST, TYPE, SEQ) \
     do { \
-        int i = 0; \
         asdl_ ## TYPE ## _seq *seq = (SEQ); /* avoid variable capture */ \
-        for (i = 0; i < asdl_seq_LEN(seq); i++) { \
+        const Py_ssize_t len = asdl_seq_LEN(seq); \
+        for (Py_ssize_t i = 0; i < len; i++) { \
             TYPE ## _ty elt = (TYPE ## _ty)asdl_seq_GET(seq, i); \
             if (!elt) continue; /* can be NULL */ \
             if (!symtable_visit_ ## TYPE((ST), elt)) \
