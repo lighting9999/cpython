@@ -1216,9 +1216,11 @@ remove_redundant_nops_and_pairs(basicblock *entryblock)
                 /* this block is a jump target, forget instr */
                 instr = NULL;
             }
-            for (int i = 0; i < b->b_iused; i++) {
+            int n_instr = b->b_iused;
+            cfg_instr *instrs = b->b_instr;
+            for (int i = 0; i < n_instr; i++) {
                 prev_instr = instr;
-                instr = &b->b_instr[i];
+                instr = &instrs[i];
                 int prev_opcode = prev_instr ? prev_instr->i_opcode : 0;
                 int prev_oparg = prev_instr ? prev_instr->i_oparg : 0;
                 int opcode = instr->i_opcode;
