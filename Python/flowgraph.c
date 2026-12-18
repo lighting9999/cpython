@@ -1089,9 +1089,11 @@ remove_unreachable(basicblock *entryblock) {
             }
             b->b_next->b_predecessors++;
         }
-        for (int i = 0; i < b->b_iused; i++) {
+        int n_instr = b->b_iused;
+        cfg_instr *instrs = b->b_instr;
+        for (int i = 0; i < n_instr; i++) {
             basicblock *target;
-            cfg_instr *instr = &b->b_instr[i];
+            cfg_instr *instr = &instrs[i];
             if (is_jump(instr) || is_block_push(instr)) {
                 target = instr->i_target;
                 if (!target->b_visited) {
