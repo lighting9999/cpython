@@ -383,8 +383,9 @@ class Optimizer:
     def _mark_hot_blocks(self) -> None:
         # Build the reverse control-flow graph once. Calling _predecessors()
         # for every visited block would rescan the entire block list each time.
+        blocks = list(self._blocks())
         predecessors: dict[_Block, list[_Block]] = {}
-        for pre in self._blocks():
+        for pre in blocks:
             if pre.target is not None:
                 predecessors.setdefault(pre.target, []).append(pre)
             if (
@@ -396,7 +397,7 @@ class Optimizer:
 
         # Start with the last block, and perform a DFS to find all blocks that
         # can eventually reach it:
-        todo = list(self._blocks())[-1:]
+        todo = blocks[-1:]
         while todo:
             block = todo.pop()
             if block.hot:
