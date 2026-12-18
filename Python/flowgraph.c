@@ -3191,19 +3191,26 @@ optimize_load_fast(cfg_builder *g)
             status = ERROR;
             goto done;
         }
-    }
-    if (max_block_instrs > (INT_MAX - 1) / 2) {
-        PyErr_NoMemory();
-        status = ERROR;
-        goto done;
-    }
-    refs.local_entries_capacity = max_block_instrs * 2 + 1;
-    refs.local_entries = PyMem_Malloc(
-        (size_t)refs.local_entries_capacity * sizeof(*refs.local_entries));
-    if (refs.local_entries == NULL) {
-        PyErr_NoMemory();
-        status = ERROR;
-        goto done;
+        if (max_block_instrs > (INT_MAX - 1) / 2) {
+            PyErr_NoMemory();
+            status = ERROR;
+            goto done;
+        }
+        refs.local_entries_capacity = max_block_instrs * 2 + 1;
+        if ((size_t)refs.local_entries_capacity >
+            SIZE_MAX / sizeof(*refs.local_entries))
+        {
+            PyErr_NoMemory();
+            status = ERROR;
+            goto done;
+        }
+        refs.local_entries = PyMem_Malloc(
+            (size_t)refs.local_entries_capacity * sizeof(*refs.local_entries));
+        if (refs.local_entries == NULL) {
+            PyErr_NoMemory();
+            status = ERROR;
+            goto done;
+        }
     }
 
     basicblock **sp = blocks;
