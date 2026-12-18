@@ -3528,10 +3528,12 @@ remove_unused_consts(basicblock *entryblock, PyObject *consts)
 
     /* Adjust constant indices in the bytecode. */
     for (basicblock *b = entryblock; b != NULL; b = b->b_next) {
-        for (int i = 0; i < b->b_iused; i++) {
-            int opcode = b->b_instr[i].i_opcode;
+        int n_instr = b->b_iused;
+        cfg_instr *instrs = b->b_instr;
+        for (int i = 0; i < n_instr; i++) {
+            int opcode = instrs[i].i_opcode;
             if (OPCODE_HAS_CONST(opcode)) {
-                int index = b->b_instr[i].i_oparg;
+                int index = instrs[i].i_oparg;
                 assert(index_map[index] >= 0);
                 assert(index_map[index] < n_used_consts);
                 b->b_instr[i].i_oparg = (int)index_map[index];
