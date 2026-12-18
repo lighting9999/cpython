@@ -499,7 +499,8 @@ list2dict(PyObject *list)
     PyObject *dict = PyDict_New();
     if (!dict) return NULL;
 
-    n = PyList_Size(list);
+    assert(PyList_CheckExact(list));
+    n = PyList_GET_SIZE(list);
     for (i = 0; i < n; i++) {
         v = PyLong_FromSsize_t(i);
         if (!v) {
