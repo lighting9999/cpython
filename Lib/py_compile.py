@@ -8,7 +8,6 @@ import importlib._bootstrap_external
 import importlib.machinery
 import importlib.util
 import os
-import os.path
 import sys
 import traceback
 
