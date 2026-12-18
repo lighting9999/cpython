@@ -285,17 +285,40 @@ _Py_uop_sym_is_safe_const(JitOptContext *ctx, JitOptRef sym)
 }
 
 bool
-_Py_uop_sym_is_not_container(JitOptRef sym)
+_Py_uop_sym_is_not_container(JitOptRef ref)
 {
-    PyTypeObject *typ = _Py_uop_sym_get_type(sym);
-    if (typ == NULL) {
-        return false;
+    JitOptSymbol *sym = PyJitRef_Unwrap(ref);
+    switch (sym->tag) {
+        case JIT_SYM_KNOWN_CLASS_TAG:
+            return sym->cls.type == &PyLong_Type ||
+                   sym->cls.type == &PyFloat_Type ||
+                   sym->cls.type == &PyUnicode_Type ||
+                   sym->cls.type == &_PyNone_Type ||
+                   sym->cls.type == &PyBool_Type;
+        case JIT_SYM_KNOWN_VALUE_TAG:
+            return Py_IS_TYPE(sym->value.value, &PyLong_Type) ||
+                   Py_IS_TYPE(sym->value.value, &PyFloat_Type) ||
+                   Py_IS_TYPE(sym->value.value, &PyUnicode_Type) ||
+                   Py_IS_TYPE(sym->value.value, &_PyNone_Type) ||
+                   Py_IS_TYPE(sym->value.value, &PyBool_Type);
+        case JIT_SYM_RECORDED_VALUE_TAG:
+            if (!sym->recorded_value.known_type) {
+                return false;
+            }
+            // Fall through to the known-type comparison.
+            return Py_IS_TYPE(sym->recorded_value.value, &PyLong_Type) ||
+                   Py_IS_TYPE(sym->recorded_value.value, &PyFloat_Type) ||
+                   Py_IS_TYPE(sym->recorded_value.value, &PyUnicode_Type) ||
+                   Py_IS_TYPE(sym->recorded_value.value, &_PyNone_Type) ||
+                   Py_IS_TYPE(sym->recorded_value.value, &PyBool_Type);
+        case JIT_SYM_PREDICATE_TAG:
+        case JIT_SYM_TRUTHINESS_TAG:
+            return true;
+        case JIT_SYM_COMPACT_INT:
+            return true;
+        default:
+            return false;
     }
-    return (typ == &PyLong_Type) ||
-           (typ == &PyFloat_Type) ||
-           (typ == &PyUnicode_Type) ||
-           (typ == &_PyNone_Type) ||
-           (typ == &PyBool_Type);
 }
 
 void
